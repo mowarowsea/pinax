@@ -7,12 +7,20 @@ worktree やクラウドのセッションでもそのまま動くようにす�
 
 ## 写しを持つシステム
 
-| システム | 写しの場所 | 確かめるコマンド (そのシステムのフォルダで) |
+| システム | 写しの場所 | 確かめるコマンド |
 |---|---|---|
-| pinax | `C:\Users\seamo\pinax\src\kit` | `npm run typecheck` と `npm test` |
-| PowerDowner | `C:\Users\seamo\PowerDowner\src\kit` | `npm run typecheck` と `npm test` |
+| pinax | `C:\Users\seamo\pinax\src\kit` | `pinax` で `npm run typecheck` と `npm test` |
+| PowerDowner | `C:\Users\seamo\PowerDowner\src\kit` | `PowerDowner` で `npm run typecheck` と `npm test` |
+| DryEyes | `C:\Users\seamo\DryEyes\backend\src\kit` | `DryEyes\backend` で `npm run typecheck` と `npm test` |
 
 本体は `C:\Users\seamo\platform-kit` で `npm run check` (型検査とテスト)。
+
+| ファイル | 中身 | 使っているシステム |
+|---|---|---|
+| `hub.ts` | LocalLauncher のハブへの窓口 (通知の中継と名簿) | pinax, PowerDowner |
+| `http.ts` | よそのサービスに JSON で聞く下回り (時間切れ・トークン・失敗の言い方) | pinax.ts から |
+| `pinax.ts` | 蔵書 pinax への問い合わせ (作品検索・所持判定) と、その API の型 | DryEyes, PowerDowner。pinax は応答の型検査に使う |
+| `drift.ts` | 写しが本体とずれていないかの検査 | 全システムのテスト |
 
 ## ここを直したら (どのシステムで直しても同じ)
 
@@ -27,7 +35,8 @@ worktree やクラウドのセッションでもそのまま動くようにす�
 5. 動いているサービスが新しい版になるのは、次に再起動した時。急ぐならランチャーで再起動する
 
 各システムのテストには、写しが本体とずれていたら落ちる検査が入っている
-(`src/kit.test.ts`。中身はこのフォルダの `drift.ts`)。プルのし忘れも、本体への戻し忘れも、
+(pinax・PowerDowner は `src/kit.test.ts`、DryEyes は `backend/src/__tests__/kit.test.ts`。
+中身はこのフォルダの `drift.ts`)。プルのし忘れも、本体への戻し忘れも、
 次にそのシステムのテストを回した時にここで分かる。platform-kit が手元に無い所
 (クラウドのセッションなど) では、この検査は飛ばされる。
 
@@ -40,7 +49,13 @@ worktree やクラウドのセッションでもそのまま動くようにす�
 - **システム固有のことを書かない。** 設定ファイルの読み方・ログの出し方・URL の既定値の決め方は、
   呼ぶ側から引数で渡してもらう
 - **投げない。** よそのサービスが落ちていても、呼び出し元の本流を止めない。失敗は戻り値で返す
+  (`http.ts` の `ServiceResult` = `{ ok: true, data }` か `{ ok: false, status, error }`)。
+  画面に理由を出すために投げたいなら、各システムの側で `if (!r.ok) throw new Error(r.error)` と書く
+- **API の型は、提供する側にも使わせる。** 応答の形をここで決めたら、提供するシステム
+  (pinax なら `server.ts`) でも `satisfies` で検査する。片方だけ直すと、型検査で止まる
+- **呼ぶ側では、型が効く書き方にする。** `...(cond ? {…} : {})` と直に書くと余計な項目の検査が
+  効かず、ここで項目の名前を変えても型検査で気づけない。型を付けた変数に一度置く
 - **このフォルダに置いたものは全部、全システムに写る。** 本体だけで使うもの (テストなど) は
   本体の `src` の外 (`test/`) に置く
 - **写しを持つシステムを増やす時は、** 上の表に足し、そのシステムのテストにずれの検査を足す
-  (書き方は pinax の `src/kit.test.ts` を見る)
+  (node:test なら pinax の `src/kit.test.ts`、vitest なら DryEyes の `backend/src/__tests__/kit.test.ts` を写す)
