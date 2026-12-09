@@ -838,7 +838,8 @@ GET    /api/bib/proxy?url=              許可した提供元への生の中継 
 | `src/move.ts` | 棚の中で名前を変える。**行き先にファイルがあれば上書きせずに投げる** (Windows の rename は黙って上書きする) |
 | `src/archive.ts` | 書庫の中を読む。**読むだけ** — zip は素の Node、rar は wasm の unrar |
 | `src/reveal.ts` | エクスプローラで開く。**誰に許すかの判断もここ** |
-| `src/notify.ts` | ntfy 通知 |
+| `src/notify.ts` | 新着の通知。LocalLauncher のハブに渡すだけで、スマホへの配達はハブの仕事 |
+| `src/kit/` | 共通部品 platform-kit の写し (ハブへの窓口など)。**ここで直したら `src/kit/CLAUDE.md` の手順で全システムへ** |
 | `src/server.ts` | HTTP |
 | `src/probe.ts` | 実物にパーサを当てて読めた割合を数える物差し |
 | `public/index.html` | 画面 (素の HTML/JS) |

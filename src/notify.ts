@@ -1,7 +1,7 @@
 import { coverUrlOf } from './catalog.js';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
-import { hubNotify, type HubOptions } from './hub.js';
+import { hubNotify, type HubOptions } from './kit/hub.js';
 
 /**
  * 新着の通知。

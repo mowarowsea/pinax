@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_HUB_URL } from './hub.js';
+import { DEFAULT_HUB_URL } from './kit/hub.js';
 
 /**
  * `.env` があれば先に読む。**鍵はここにしか置かない。**

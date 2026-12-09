@@ -5,10 +5,12 @@
  * 誰のスマホに出すのか (プロフィール) を決めるのもハブの仕事。こちらは「ハブが受け取ったか」
  * だけを見ればよい。
  *
- * ハブは同じ PC の LocalLauncher (`http://127.0.0.1:8765`)。環境変数 `LOCALLAUNCHER_URL`
- * か config で差し替えられ、空にすると使わない。
+ * ハブは同じ PC の LocalLauncher (`http://127.0.0.1:8765`)。どこにあるかは呼ぶ側が渡す
+ * (各システムは環境変数 `LOCALLAUNCHER_URL` か config で差し替えられるようにしている)。
+ * URL が空なら何もしない。
  *
- * PowerDowner の src/hub.ts と同じもの。直す時は両方直すこと。
+ * platform-kit (自作サービスの共通部品) の 1 ファイル。各システムには写しで置いてある。
+ * 直す時は、同じフォルダの CLAUDE.md の手順で全システムへ届けること。
  */
 
 export const DEFAULT_HUB_URL = 'http://127.0.0.1:8765';
@@ -80,6 +82,8 @@ export async function hubNotify(n: HubNotification, opts: HubOptions): Promise<b
 export interface HubService {
   id: string;
   name: string;
+  /** 通知の頭に付く短い名前 (config.yaml の short_name。無ければ name) */
+  short_name: string;
   description: string;
   /** 同じ PC から他サービスがつなぐ先 (`http://127.0.0.1:3838` など) */
   base_url: string | null;
