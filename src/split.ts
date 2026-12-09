@@ -157,12 +157,26 @@ function covers(nums: number[], from: number, to: number): boolean {
 export interface Grouped {
   kind: SplitKind;
   /** 巻番号 → 中身の名前。割れない時は空 */
-  parts: { volume: number; members: string[]; as: string[] }[];
+  parts: {
+    volume: number;
+    members: string[];
+    as: string[];
+    /**
+     * 名前を付け直さず、**中の書庫の名前のまま**棚に置く。単巻の中に入っていた
+     * 巻以外のもの (`第10-12話.rar` のようなおまけ) だけに立つ。巻番号を当てずっぽうで
+     * 名乗らせないため — 何者かは置いた後にスキャンが名前から読む
+     */
+    keepName?: boolean;
+  }[];
   reason: string | null;
 }
 
 /**
  * 索引を見て、割れるかどうかを決める。**ファイルには触らない**ので単体で試せる。
+ *
+ * 単巻 (from === to) は**中身が書庫の時だけ**取り出す。`第01巻.rar` の中に
+ * `第01巻.rar` と `第10-12話.rar` が入っていた実物がある (2026-12-09)。
+ * 外と同じ巻の書庫は外の名前を継ぎ、それ以外は中の名前のまま並べる。
  */
 export function groupIndex(index: PageIndex, from: number, to: number): Grouped {
   // 1. 中身が書庫
@@ -171,6 +185,17 @@ export function groupIndex(index: PageIndex, from: number, to: number): Grouped 
     const other = index.skipped.filter((n) => !INNER_RE.test(n) && /\.(7z|tar|gz|cbz|cbr)$/i.test(n));
     if (other.length) {
       return { kind: 'nested', parts: [], reason: `中の書庫 (${path.extname(other[0])}) は開けません` };
+    }
+    if (from === to) {
+      const parts = inner.map((n) => {
+        const v = volumeOf(path.basename(n));
+        return { volume: v ?? from, members: [n], as: [n], keepName: v !== from };
+      });
+      // 外と同じ巻が 1 つも無ければ、外の名前が中身と合っていない。黙って取り出さない
+      if (!parts.some((p) => !p.keepName)) {
+        return { kind: 'nested', parts: [], reason: `中の書庫に ${from} 巻が見当たりません` };
+      }
+      return { kind: 'nested', parts, reason: null };
     }
     const parts = inner.map((n) => ({ volume: volumeOf(path.basename(n)), members: [n], as: [n] }));
     if (parts.some((p) => p.volume === null)) {
@@ -191,6 +216,10 @@ export function groupIndex(index: PageIndex, from: number, to: number): Grouped 
         .sort((a, b) => a.volume - b.volume),
       reason: null,
     };
+  }
+
+  if (from === to) {
+    return { kind: 'flat', parts: [], reason: '合本ではなく、中身も書庫ではありません' };
   }
 
   // 2. 巻ごとのフォルダ
@@ -239,7 +268,8 @@ function targetOf(db: Db, cfg: Config, fileId: number): Target {
     | Record<string, unknown>
     | undefined;
   if (!volume) throw new SplitError('巻の行が見当たりません');
-  if (Number(volume.volume_from) >= Number(volume.volume_to)) throw new SplitError('合本ではありません');
+  // 単巻でも、中身が書庫なら取り出せる。合本かどうかは groupIndex が索引を見て断る
+  if (Number(volume.volume_from) > Number(volume.volume_to)) throw new SplitError('巻番号の範囲が逆です');
 
   const series = db.raw.prepare('SELECT * FROM series WHERE id = ?').get(Number(row.series_id)) as
     | Record<string, unknown>
@@ -259,6 +289,10 @@ function targetOf(db: Db, cfg: Config, fileId: number): Target {
 
   return { row, series, volume, abs, dir: path.dirname(abs), base: path.basename(abs) };
 }
+
+/** 同じファイルを指すか。Windows の棚は大文字小文字を区別しない */
+const samePath = (a: string, b: string): boolean =>
+  path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
 /** 割る以前のところで断る時の例外。理由はそのまま画面に出す */
 export class SplitError extends Error {}
@@ -308,18 +342,23 @@ export async function planSplit(db: Db, cfg: Config, fileId: number): Promise<Sp
   const parts: SplitPart[] = [];
   for (const p of g.parts) {
     const ext = g.kind === 'nested' ? path.extname(p.members[0]) : '.zip';
-    const name = planVolumeName(author, title, p.volume, p.volume, {
-      unit,
-      // (完) は最後の巻にだけ残す。全部に付けると「第01巻(完)」が棚に並ぶ
-      completed: parsed.completed && p.volume === to,
-      tail: parsed.tail,
-    });
+    const name = p.keepName
+      ? path.basename(p.members[0], ext)
+      : planVolumeName(author, title, p.volume, p.volume, {
+        unit,
+        // (完) は最後の巻にだけ残す。全部に付けると「第01巻(完)」が棚に並ぶ
+        completed: parsed.completed && p.volume === to,
+        tail: parsed.tail,
+      });
     if (!name) return { ...base, ok: false, reason: '新しいファイル名を作れません', parts: [] };
     const wanted = `${name}${ext}`;
     // 棚に同じ名前があれば ` (2)` に逃がす。**上書きはしない** — 同じ巻でも中身が
-    // 違う (画質違い・欠けのある方) ことがあり、どちらが良いかは機械には分からない
+    // 違う (画質違い・欠けのある方) ことがあり、どちらが良いかは機械には分からない。
+    // ただし**原本そのものの名前は空いているものと見る** — 単巻を取り出すと外と同じ
+    // 名前になるが、原本は attic へ引くので、置くのはその後にする (runSplit)
     const taken = new Set(parts.map((x) => x.name));
-    const full = uniqueName(t.dir, wanted, (at) => fs.existsSync(at) || taken.has(path.basename(at)));
+    const full = uniqueName(t.dir, wanted, (at) =>
+      (fs.existsSync(at) && !samePath(at, t.abs)) || taken.has(path.basename(at)));
     parts.push({
       volume: p.volume, name: full, members: p.members, as: p.as,
       pages: g.kind === 'nested' ? 0 : p.members.length,
@@ -385,6 +424,7 @@ export async function runSplit(
   };
   const made: string[] = [];
   const temps = plan.parts.map((p) => path.join(t.dir, `${p.name}${TMP_EXT}`));
+  const isOriginal = (i: number): boolean => samePath(path.join(t.dir, plan.parts[i].name), t.abs);
   // 前に落ちた時の書きかけが残っていることがある。名前がぶつかる前に掃く
   sweepTemps(t.dir);
 
@@ -461,6 +501,8 @@ export async function runSplit(
       page: 0, pages: 0, label: t.base,
     });
     for (let i = 0; i < plan.parts.length; i++) {
+      // 原本と同じ名前のもの (単巻を取り出した時) は、原本を引いた後で置く
+      if (isOriginal(i)) continue;
       // 名前は下見の時に空いていたものだが、割っている数分の間に同じ名前が置かれることはある。
       // **上書きしない** — 当たったら全部やめて、棚を割る前に戻す
       renameNoClobber(temps[i], path.join(t.dir, plan.parts[i].name));
@@ -472,6 +514,25 @@ export async function runSplit(
     for (const n of made) fs.rmSync(path.join(t.dir, n), { force: true });
     throw e;
   }
+
+  /**
+   * 原本の名前を継ぐものを置く。原本が棚から居なくなった後にしか呼ばない。
+   * 置けなかった時に `.pinax-tmp` のまま残すと次の sweepTemps で消えるので、
+   * 空いている名前へ逃がしてでも棚に出す (原本はもう attic にある)
+   */
+  const placeDeferred = (): void => {
+    for (let i = 0; i < plan.parts.length; i++) {
+      if (!isOriginal(i)) continue;
+      let name = plan.parts[i].name;
+      try {
+        renameNoClobber(temps[i], path.join(t.dir, name));
+      } catch {
+        name = uniqueName(t.dir, name, (at) => fs.existsSync(at));
+        renameNoClobber(temps[i], path.join(t.dir, name));
+      }
+      made.push(name);
+    }
+  };
 
   // 5. 原本を引く。**消さない** ("Never burn")
   let attic: string;
@@ -485,11 +546,14 @@ export async function runSplit(
      * 原本が見当たらない時だけは下げない (割った巻が唯一の中身になっている)
      */
     if (!fs.existsSync(t.abs)) {
+      placeDeferred();
       throw new SplitError(`原本を引く途中で止まりました。割った巻は棚に残してあります: ${(e as Error).message}`);
     }
     for (const n of made) fs.rmSync(path.join(t.dir, n), { force: true });
+    for (const f of temps) fs.rmSync(f, { force: true });
     throw new SplitError(`原本を引けなかったので、割った巻を下げて元に戻しました: ${(e as Error).message}`);
   }
+  placeDeferred();
   return { fileId, from: t.base, made, attic };
 }
 

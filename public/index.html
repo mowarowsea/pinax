@@ -867,6 +867,7 @@ function volCardHtml(cover, label, files, opts = {}) {
       data-menu-label="${esc(label)}"
       ${opts.slot === undefined ? '' : `data-cover-slot="${esc(opts.slot)}"`}
       ${opts.split === undefined ? '' : `data-split="${opts.split}"`}
+      ${opts.splitLabel === undefined ? '' : `data-split-label="${esc(opts.splitLabel)}"`}
       data-care-ids="${ids.join(',')}" data-care="${care ? '1' : '0'}">···</button>`}
   </div>`;
 }
@@ -899,7 +900,7 @@ function openVolMenu(button) {
     items.push(`<button data-act="cover">サムネ変更</button>`);
   }
   if (d.split !== undefined) {
-    items.push(`<button data-act="split">巻ごとに分割</button>`);
+    items.push(`<button data-act="split">${esc(d.splitLabel ?? '巻ごとに分割')}</button>`);
   }
   if (ids.length) {
     items.push(`<button class="care" data-act="care">${on ? '要ケアを外す' : '要ケアにする'}</button>`);
@@ -965,7 +966,9 @@ function volHtml(v) {
      * 1 巻に 2 本以上ぶら下がっている時 (別版・分割書庫) も出さない —
      * どちらを割るのか機械には決められないし、片方だけ割ると重複が増える
      */
-    split: v.volumeFrom !== v.volumeTo && v.files.length === 1 ? v.files[0].id : undefined,
+    // 単巻でも**中身が書庫**なら出す (中の書庫を取り出す。split.ts の groupIndex)
+    split: v.files.length === 1 && (v.volumeFrom !== v.volumeTo || v.files[0].nested) ? v.files[0].id : undefined,
+    splitLabel: v.volumeFrom === v.volumeTo ? '中の書庫を取り出す' : undefined,
   });
 }
 

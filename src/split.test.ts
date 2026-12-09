@@ -48,6 +48,28 @@ test('中の書庫から巻番号が読めなければ割らない', () => {
   assert.match(String(g.reason), /巻番号が読めません/);
 });
 
+test('中身が書庫の単巻は、外と同じ巻を外の名前で、他は中の名前のまま取り出す', () => {
+  const g = groupIndex(
+    index([], { skipped: ['作品 第01巻.rar', '作品 第10-12話.rar'], nested: true }),
+    1,
+    1
+  );
+  assert.equal(g.reason, null);
+  assert.deepEqual(g.parts.map((p) => p.keepName), [false, true]);
+});
+
+test('中身が書庫の単巻でも、外と同じ巻が中に無ければ取り出さない', () => {
+  const g = groupIndex(index([], { skipped: ['作品 第02巻.rar'], nested: true }), 1, 1);
+  assert.deepEqual(g.parts, []);
+  assert.match(String(g.reason), /1 巻が見当たりません/);
+});
+
+test('中身が書庫でない単巻は割らない', () => {
+  const g = groupIndex(index(['第01巻/001.jpg', '第02巻/001.jpg']), 1, 1);
+  assert.deepEqual(g.parts, []);
+  assert.match(String(g.reason), /合本ではなく/);
+});
+
 test('巻ごとのフォルダは、フォルダ名から巻番号を読んで割る', () => {
   const g = groupIndex(index(['第09巻/001.jpg', '第09巻/002.jpg', '第10巻/001.jpg']), 9, 10);
   assert.equal(g.kind, 'folders');
@@ -149,7 +171,10 @@ test('CRC は zlib と同じ値になる', async () => {
  * 見るのは 4 つ: 出来たファイルの名前、中のページ、原本が棚から居なくなったこと、
  * 原本が attic に残っていること。どれが欠けても「静かに壊れた」になる。
  */
-async function shelf(build?: (dest: string) => void): Promise<{
+async function shelf(
+  build?: (dest: string) => void,
+  opts: { name?: string; from?: number; to?: number } = {}
+): Promise<{
   dir: string; cfg: Config; db: Db; fileId: number; series: string; name: string;
 }> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pinax-split-'));
@@ -158,7 +183,7 @@ async function shelf(build?: (dest: string) => void): Promise<{
   const folder = path.join(root, series);
   fs.mkdirSync(folder, { recursive: true });
 
-  const name = '[試作者] 試し作品 第01-02巻.zip';
+  const name = opts.name ?? '[試作者] 試し作品 第01-02巻.zip';
   if (build) build(path.join(folder, name));
   else {
     const w = new ZipWriter(path.join(folder, name));
@@ -182,7 +207,7 @@ async function shelf(build?: (dest: string) => void): Promise<{
     title: '試し作品', author: '試作者', completed: false,
   });
   const v = db.upsertVolume({
-    seriesId: s.row.id, volumeFrom: 1, volumeTo: 2, unit: '巻', completed: false,
+    seriesId: s.row.id, volumeFrom: opts.from ?? 1, volumeTo: opts.to ?? 2, unit: '巻', completed: false,
   });
   db.upsertFile({
     rootId: 't', relPath: path.join(series, name), seriesId: s.row.id, volumeId: v.row.id,
@@ -338,6 +363,47 @@ test('中身が書庫の合本は、取り出すだけで分割できる', async
 
     assert.equal(fs.existsSync(path.join(folder, t.name)), false);
     assert.equal(fs.existsSync(r.attic), true);
+  } finally {
+    t.db.close();
+    fs.rmSync(t.dir, { recursive: true, force: true });
+  }
+});
+
+test('中身が書庫の単巻は、中の書庫を取り出して原本の名前を継ぐ', async () => {
+  const inner = (body: string): Buffer => {
+    const at = path.join(os.tmpdir(), `pinax-inner-${Math.random().toString(36).slice(2)}.zip`);
+    const w = new ZipWriter(at);
+    w.addStored('001.jpg', Buffer.from(body));
+    w.close();
+    const buf = fs.readFileSync(at);
+    fs.rmSync(at, { force: true });
+    return buf;
+  };
+  const name = '[試作者] 試し作品 第01巻.zip';
+  const t = await shelf((dest) => {
+    const w = new ZipWriter(dest);
+    w.addStored('[試作者] 試し作品 第01巻.zip', inner('vol1'));
+    w.addStored('[試作者] 試し作品 第10-12話.zip', inner('extra'));
+    w.close();
+  }, { name, from: 1, to: 1 });
+  const folder = path.join(t.dir, 'shelf', t.series);
+  try {
+    const plan = await planSplit(t.db, t.cfg, t.fileId);
+    assert.equal(plan.ok, true, String(plan.reason));
+    // 原本と同じ名前でも (2) に逃がさない。原本は attic へ引くので
+    assert.deepEqual(plan.parts.map((p) => p.name), [name, '[試作者] 試し作品 第10-12話.zip']);
+    assert.deepEqual(plan.parts.map((p) => p.clash), [null, null]);
+
+    const r = await runSplit(t.db, t.cfg, t.fileId);
+    assert.deepEqual([...r.made].sort(), [...plan.parts.map((p) => p.name)].sort());
+    const tmp = path.join(t.cfg.dataDir, 'pages');
+    assert.deepEqual(await readPage(path.join(folder, name), '001.jpg', tmp), Buffer.from('vol1'));
+    assert.deepEqual(
+      await readPage(path.join(folder, '[試作者] 試し作品 第10-12話.zip'), '001.jpg', tmp),
+      Buffer.from('extra')
+    );
+    assert.equal(path.basename(r.attic), name);
+    assert.deepEqual(fs.readdirSync(folder).filter((n) => n.includes('pinax-tmp')), []);
   } finally {
     t.db.close();
     fs.rmSync(t.dir, { recursive: true, force: true });

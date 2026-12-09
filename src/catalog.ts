@@ -411,6 +411,11 @@ export interface VolumeDetail {
     care: boolean;
     /** 何をどうしたいか。空なら null */
     careNote: string | null;
+    /**
+     * 中身が書庫だと分かっている (page_index.nested)。**一度開いた時にしか立たない** —
+     * 索引が無い・古いファイルは false。単巻に「取り出す」を出すかどうかにだけ使う
+     */
+    nested: boolean;
   }[];
 }
 
@@ -469,7 +474,10 @@ export function getSeriesDetail(db: Db, id: number): SeriesDetail | null {
    * 分割書庫の本数 (保存 1/3) も大きさの合計も、消えた分まで数えてしまう。
    */
   const fileRows = db.raw
-    .prepare('SELECT * FROM files WHERE series_id = ? AND present = 1 ORDER BY rel_path')
+    .prepare(
+      `SELECT f.*, (SELECT p.nested FROM page_index p WHERE p.file_id = f.id AND p.size = f.size) AS nested
+         FROM files f WHERE f.series_id = ? AND f.present = 1 ORDER BY f.rel_path`
+    )
     .all(id) as Record<string, unknown>[];
 
   const toFile = (r: Record<string, unknown>): VolumeDetail['files'][number] => ({
@@ -483,6 +491,7 @@ export function getSeriesDetail(db: Db, id: number): SeriesDetail | null {
     present: Number(r.present) === 1,
     care: Number(r.care ?? 0) === 1,
     careNote: (r.care_note as string | null) ?? null,
+    nested: Number(r.nested ?? 0) === 1,
   });
 
   const covers = db.raw
