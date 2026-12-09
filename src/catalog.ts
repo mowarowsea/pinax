@@ -5,6 +5,7 @@ import { completedOf, type Db, type SeriesPick, type SeriesRow, type VolumeRow }
 import { parseFilename, seriesLabel } from './naming.js';
 import { findVolumeIn, parseItem, seriesKeyOf, type VolumeUnit } from './volume.js';
 import { publishedOf, shelfStateOf, type PublishedInfo, type ShelfState } from './published.js';
+import type { OwnAnswer, OwnQuery } from './kit/pinax.js';
 
 /**
  * カタログの読み出し。「何を持っていて、何を持っていないか」の答えはここで作る。
@@ -652,23 +653,10 @@ function listSeriesOne(db: Db, s: SeriesRow): SeriesSummary {
 
 // ---- 所持の問い合わせ (PowerDowner / DryEyes 向け) --------------------------
 
-export interface OwnQuery {
-  title?: string | null;
-  author?: string | null;
-  volume?: string | number | null;
-  rawText?: string | null;
-}
-
-export interface OwnAnswer {
-  /** 問い合わせをどう読んだか。向こうで食い違いを追えるように返す */
-  parsed: { seriesKey: string; volumeFrom: number | null; volumeTo: number | null; unit: VolumeUnit };
-  owned: boolean;
-  /** 所持のうち、問い合わせ範囲で埋まっていない巻。owned が false の時に見る */
-  missing: number[] | null;
-  /** 当たった作品 */
-  series: { id: number; label: string; folder: string; completed: boolean }[];
-  reason: string;
-}
+// 問い合わせと答えの形 (OwnQuery / OwnAnswer) は共通部品 kit/pinax.ts で決めてあり、
+// PowerDowner も同じ型で読む。checkOwned の戻り値がその型に合わなければ、型検査で止まる。
+// 巻の数え方 (volume.ts の VolumeUnit) を増やした時も、向こうの型を直すまでここで止まる
+export type { OwnAnswer, OwnQuery } from './kit/pinax.js';
 
 /**
  * 「この巻を持っているか」に答える。PowerDowner の `decideItem` と同じ判断を、

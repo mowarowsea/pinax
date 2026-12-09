@@ -6,6 +6,7 @@ import fastifyStatic from '@fastify/static';
 import type { Config } from './config.js';
 import type { Db } from './db.js';
 import { checkOwned, getSeriesDetail, listSeries, type OwnQuery } from './catalog.js';
+import { OWN_MAX_PER_REQUEST, type OwnResponse, type SeriesPage } from './kit/pinax.js';
 import { fillVolumeCovers } from './bib/enrich.js';
 import { applyPick, coverSlotOf, searchCandidates, setVolumeCover } from './bib/pick.js';
 import { slotKey, slotLabel } from './cover-slot.js';
@@ -137,7 +138,10 @@ export function buildServer(db: Db, cfg: Config, opts: { onScan?: () => void } =
     const qs = req.query;
     const bool = (v: string | undefined): boolean | undefined =>
       v === undefined || v === '' ? undefined : v === '1' || v === 'true';
-    return listSeries(db, {
+    // DryEyes と PowerDowner も作品名の候補をここから引く。彼らが読む項目
+    // (id / title / author / fileCount / shelf.label) は共通部品 kit/pinax.ts の SeriesPage で
+    // 決めてあり、その形を崩すと satisfies で止まる
+    const page = listSeries(db, {
       q: qs.q?.trim() || undefined,
       gapsOnly: bool(qs.gaps) ?? false,
       completed: bool(qs.completed),
@@ -159,6 +163,7 @@ export function buildServer(db: Db, cfg: Config, opts: { onScan?: () => void } =
       limit: qs.limit === 'all' ? 'all' : qs.limit ? Number(qs.limit) : undefined,
       offset: qs.offset ? Number(qs.offset) : undefined,
     });
+    return page satisfies SeriesPage;
   });
 
   app.get<{ Params: { id: string } }>('/api/series/:id', async (req) => {
@@ -328,8 +333,11 @@ export function buildServer(db: Db, cfg: Config, opts: { onScan?: () => void } =
     const body = req.body ?? {};
     const queries = Array.isArray(body.items) ? body.items : [body];
     if (!queries.length) throw new HttpError(400, 'items が空です');
-    if (queries.length > 200) throw new HttpError(400, '一度に聞けるのは 200 件までです');
-    return { answers: queries.map((q) => checkOwned(db, q)) };
+    // 上限は聞く側 (kit/pinax.ts の askOwned) が分けて聞く単位と同じ数を使う
+    if (queries.length > OWN_MAX_PER_REQUEST) {
+      throw new HttpError(400, `一度に聞けるのは ${OWN_MAX_PER_REQUEST} 件までです`);
+    }
+    return { answers: queries.map((q) => checkOwned(db, q)) } satisfies OwnResponse;
   });
 
   // ---- お知らせ -----------------------------------------------------------
