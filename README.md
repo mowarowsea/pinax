@@ -840,7 +840,7 @@ GET    /api/bib/proxy?url=              許可した提供元への生の中継 
 | `src/reveal.ts` | エクスプローラで開く。**誰に許すかの判断もここ** |
 | `src/notify.ts` | 新着の通知。LocalLauncher のハブに渡すだけで、スマホへの配達はハブの仕事 |
 | `src/kit/` | 共通部品 platform-kit の写し (ハブへの窓口など)。**ここで直したら `src/kit/CLAUDE.md` の手順で全システムへ** |
-| `src/kit/pinax.ts` | `/api/own` と `/api/series` の応答の形 (PowerDowner・DryEyes との約束)。`server.ts` が `satisfies` でこの形に合わせて検査する |
+| `src/contract/pinax.ts` | pinax の API の約束 (`/api/own` と `/api/series` の形) と、よそから pinax に聞く窓口。**本物はここ**で、PowerDowner・DryEyes は `src/peers/pinax.ts` に写して使う (ずれは向こうのテストが見張る)。`server.ts` が `satisfies` でこの形に合わせて検査する。変える時は、ファイルの頭のコメントの手順で写しにも届ける |
 | `src/server.ts` | HTTP |
 | `src/probe.ts` | 実物にパーサを当てて読めた割合を数える物差し |
 | `public/index.html` | 画面 (素の HTML/JS) |
