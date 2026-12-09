@@ -2,13 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * 共通部品の写しが、platform-kit の本体とずれていないかを調べる。
+ * 写しが本物とずれていないかを調べる。写しは 2 種類ある。
+ *
+ * - 共通部品の写し (`src/kit`) … platform-kit の本体と比べる (checkKitCopy)
+ * - よそのサービスの API の約束の写し (`src/peers/<名前>.ts`) … 提供する側のリポジトリにある
+ *   本物 (`src/contract/<名前>.ts`) と比べる (checkPeerCopy)
  *
  * 各システムのテストから呼び、**ずれていたらテストを落とす** (呼び方は同じフォルダの CLAUDE.md)。
- * 写しを直したまま本体へ戻し忘れても、本体を直したまま他のシステムへのプルを忘れても、
+ * 写しを直したまま本物へ戻し忘れても、本物を直したまま他のシステムへのプルを忘れても、
  * 次にどこかでテストを回した時に気づけるようにするため。
  *
- * 本体が見つからない所 (platform-kit が手元に無いクラウドのセッションなど) では比べない。
+ * 本物が見つからない所 (手元にリポジトリが無いクラウドのセッションなど) では比べない。
  * 改行コード (CRLF / LF) の違いは無視する。git の autocrlf で、写しごとに変わるため。
  *
  * platform-kit (自作サービスの共通部品) の 1 ファイル。各システムには写しで置いてある。
@@ -106,6 +110,76 @@ function listFiles(dir: string): string[] {
 function sameText(a: string, b: string): boolean {
   const read = (file: string): string => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   return read(a) === read(b);
+}
+
+// ---- よそのサービスの API の約束の写し -------------------------------------------
+
+/** API の約束の本物がある所 */
+export interface PeerSource {
+  /** 提供する側のリポジトリのフォルダ名 (`pinax`、`PowerDowner`) */
+  repo: string;
+  /** そのリポジトリの中での本物の場所 (`src/contract/pinax.ts`) */
+  file: string;
+}
+
+export interface PeerCheck {
+  /** 比べた本物。提供する側のリポジトリが見つからなかった時は null で、何も比べていない */
+  sourceFile: string | null;
+  /** ずれの説明 (テストの失敗メッセージにそのまま使える)。ずれていなければ null */
+  problem: string | null;
+}
+
+/**
+ * よそのサービスの API の約束の写しを、提供する側の本物と比べる。
+ *
+ * @param copyFile 写しのファイル (`<システム>/src/peers/pinax.ts` など)
+ * @param source 本物がある所
+ * @param repoDir 提供する側のリポジトリ。省けば findPeerRepo で探す
+ */
+export function checkPeerCopy(
+  copyFile: string,
+  source: PeerSource,
+  repoDir: string | null = findPeerRepo(copyFile, source.repo),
+): PeerCheck {
+  if (!repoDir) return { sourceFile: null, problem: null };
+  const copy = path.resolve(copyFile);
+  const real = path.resolve(repoDir, source.file);
+  if (!fs.existsSync(real)) {
+    return {
+      sourceFile: real,
+      problem: [
+        `提供する側に API の約束の本物が見つかりません: ${real}`,
+        '本物を動かした・名前を変えたのなら、この写しの場所と、写しを見張るテストの指す先も合わせてください。',
+      ].join('\n'),
+    };
+  }
+  if (fs.existsSync(copy) && sameText(real, copy)) return { sourceFile: real, problem: null };
+  return {
+    sourceFile: real,
+    problem: [
+      fs.existsSync(copy)
+        ? 'API の約束の写しが、提供する側の本物とずれています。'
+        : 'API の約束の写しがありません。',
+      `  写し: ${copy}`,
+      `  本物: ${real}`,
+      'この写しを直したのなら、同じ変更を本物 (提供する側) に入れて、提供する側で型検査とテストを',
+      '通してから、写しを持つ全システムへ上書きしてください。本物の方が新しいなら、本物の中身で',
+      'この写しを上書きしてください。手順は写しの頭のコメントと、共通部品の CLAUDE.md にあります。',
+    ].join('\n'),
+  };
+}
+
+/**
+ * 提供する側のリポジトリを探す。写しの場所から親をさかのぼり、`<親>/<repo>` に package.json が
+ * ある所。`C:\Users\seamo\DryEyes\backend\src\peers\pinax.ts` からなら `C:\Users\seamo\pinax`。
+ * worktree (`…\DryEyes\.claude\worktrees\<名前>\backend\src\peers`) からでも同じ所に行き着く。
+ */
+export function findPeerRepo(copyFile: string, repo: string): string | null {
+  for (let dir = path.dirname(path.resolve(copyFile)); ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, repo);
+    if (fs.existsSync(path.join(candidate, 'package.json'))) return candidate;
+    if (path.dirname(dir) === dir) return null;
+  }
 }
 
 function explain(drift: KitDrift, copyDir: string, kitDir: string): string | null {

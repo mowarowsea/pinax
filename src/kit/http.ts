@@ -87,7 +87,9 @@ export async function requestJson<T>(
     const why = isTimeout(e) ? `${timeoutMs}ms を過ぎました` : reasonOf(e);
     return { ok: false, status: res.status, error: `${label} の応答を読み切れませんでした (${why})` };
   }
-  if (!res.ok) return { ok: false, status: res.status, error: refused(label, res.status, text) };
+  if (!res.ok) {
+    return { ok: false, status: res.status, error: refused(label, res.status, text, { base, path, withToken: !!opts.token }) };
+  }
 
   try {
     return { ok: true, data: JSON.parse(text) as T };
@@ -120,11 +122,25 @@ function reasonOf(e: unknown): string {
   return extra && !e.message.includes(extra) ? `${e.message} (${extra})` : e.message;
 }
 
-function refused(label: string, status: number, text: string): string {
+function refused(
+  label: string,
+  status: number,
+  text: string,
+  at: { base: string; path: string; withToken: boolean },
+): string {
   const detail = detailOf(text);
   const tail = detail ? `: ${detail}` : '';
   if (status === 401 || status === 403) {
-    return `${label} に断られました (HTTP ${status})。トークンが向こうの設定と同じか確かめてください${tail}`;
+    const hint = at.withToken
+      ? 'トークンが向こうの設定と同じか確かめてください'
+      : 'トークンを付けずに聞いています。こちらの設定にトークンを入れてください';
+    return `${label} に断られました (HTTP ${status})。${hint}${tail}`;
+  }
+  // 決まった口 (/api/…) が 404 なら、答えているのが別のサーバーか、相手が古くてその口が無い。
+  // 同じポートを別のサーバーが先に握っていると起きる (127.0.0.1 への束縛は 0.0.0.0 より優先される)。
+  // 「その物が無い」の意味で 404 を返す口を叩く時は、呼ぶ側で status を見て言い換えること
+  if (status === 404) {
+    return `${label} に ${at.path} がありません (HTTP 404)。${at.base} で別のサーバーが答えているか、${label} が古い版です${tail}`;
   }
   return `${label} が HTTP ${status} を返しました${tail}`;
 }
