@@ -246,7 +246,7 @@ interface CountRow {
  * 焼いた絵の名前は中身のハッシュなので、絵が変われば名前も変わる。URL に混ぜておけば
  * 差し替えた時だけ URL が変わり、変わらない間は今まで通り 1 年効く。
  */
-function coverUrlOf(id: number, file: unknown): string {
+export function coverUrlOf(id: number, file: unknown): string {
   const v = String(file ?? '').replace(/\.[^.]*$/, '').slice(0, 12);
   return v ? `/api/covers/${id}?v=${v}` : `/api/covers/${id}`;
 }

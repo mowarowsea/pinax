@@ -21,7 +21,7 @@ const cfg = {
   roots: [{ id: 't', label: '試し', path: shelf, kind: 'shelf' as const }],
   scan: { onStart: false, intervalMinutes: 0 },
   bib: { ttlDays: 90, minIntervalMs: 0, providers: [], rakuten: {}, google: {} },
-  notify: { ntfyUrl: '' },
+  notify: { hubUrl: '' },
 } as unknown as Config;
 const app = buildServer(db, cfg);
 

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_HUB_URL } from './hub.js';
 
 /**
  * `.env` があれば先に読む。**鍵はここにしか置かない。**
@@ -87,13 +88,20 @@ export interface Config {
     };
   };
   notify: {
-    /** ntfy のトピック URL。空なら通知しない (画面のお知らせには必ず残る) */
-    ntfyUrl: string;
+    /**
+     * 通知を渡すハブ (LocalLauncher) の URL。ntfy への配達・宛先・送り直しはハブが持つ。
+     * 既定は環境変数 `LOCALLAUNCHER_URL`、無ければ同じ PC の `http://127.0.0.1:8765`。
+     * 空文字にすると通知しない (画面のお知らせには必ず残る)
+     */
+    hubUrl: string;
   };
   /**
-   * 外から pinax の画面を開く URL (`http://100.x.x.x:3838` など)。ntfy の通知を押した時の飛び先。
+   * 起動ログに出す自分の URL (`http://100.x.x.x:3838` など)。
    * **空なら自分の IPv4 を当てる**が、最初に見つかったものを拾うだけなので、WSL や Hyper-V の
-   * 仮想 NIC (172.x) を掴むとスマホから開けない。Tailscale で見るならその URL を書く
+   * 仮想 NIC (172.x) を掴むことがある。
+   *
+   * 通知を押した時の飛び先と表紙の URL はここでは決めない — ハブ (LocalLauncher) が
+   * 名簿の公開 URL (config.yaml の pinax の url) で組み立てる
    */
   publicUrl: string;
   /**
@@ -118,7 +126,7 @@ const DEFAULTS: Config = {
     rakuten: { applicationId: '', accessKey: '', affiliateId: '', imageSize: 600 },
     google: { apiKey: '' },
   },
-  notify: { ntfyUrl: '' },
+  notify: { hubUrl: process.env.LOCALLAUNCHER_URL ?? DEFAULT_HUB_URL },
   publicUrl: '',
   dryeyesUrl: '',
 };
@@ -161,7 +169,8 @@ export function loadConfig(file = 'config.json'): Config {
         apiKey: process.env.GOOGLE_BOOKS_API_KEY ?? user.bib?.google?.apiKey ?? '',
       },
     },
-    notify: { ...DEFAULTS.notify, ...(user.notify ?? {}) },
+    // 昔の ntfyUrl が config.json に残っていても無視する (配達はハブに移った)
+    notify: { hubUrl: user.notify?.hubUrl ?? DEFAULTS.notify.hubUrl },
     roots: (user.roots ?? DEFAULTS.roots).map((r, i) => ({
       id: r.id ?? `root${i + 1}`,
       label: r.label ?? r.path,

@@ -29,8 +29,9 @@ function lanAddress(): string {
   return '127.0.0.1';
 }
 
-// 通知を押した時の飛び先。**書いてあればそれを使う** — lanAddress は最初に見つかった
-// IPv4 を拾うだけなので、仮想 NIC を掴むとスマホから開けない (config.ts の publicUrl)
+// 起動ログに出す自分の URL。**書いてあればそれを使う** — lanAddress は最初に見つかった
+// IPv4 を拾うだけなので、仮想 NIC を掴むことがある (config.ts の publicUrl)。
+// 通知の飛び先はここでは決めない (ハブが名簿の公開 URL で決める)
 const appUrl = (cfg.publicUrl || `http://${lanAddress()}:${cfg.port}`).replace(/\/+$/, '');
 
 async function sweep(reason: string): Promise<void> {
@@ -49,7 +50,7 @@ async function sweep(reason: string): Promise<void> {
         `${r.gone ? ` / 見当たらない ${r.gone}` : ''}${r.baseline ? ' (棚卸し)' : ''} ${Math.round(r.elapsedMs / 100) / 10}秒`
     );
   }
-  const pushed = await pushPending(db, cfg, appUrl);
+  const pushed = await pushPending(db, cfg);
   if (pushed) log(`  通知 ${pushed} 件`);
 }
 
@@ -109,10 +110,18 @@ const coverTimer = setInterval(() => {
   void fillCovers().catch((e) => log('表紙の取得に失敗:', (e as Error).message));
 }, 5 * 60_000);
 
+// ハブが落ちていて渡せなかった通知を、次の巡回 (既定 3 時間後) まで待たせない
+const notifyTimer = setInterval(() => {
+  void pushPending(db, cfg)
+    .then((n) => n && log(`通知 ${n} 件 (送り直し)`))
+    .catch((e) => log('通知に失敗:', (e as Error).message));
+}, 5 * 60_000);
+
 const shutdown = async (sig: string): Promise<void> => {
   log(`${sig} を受け取りました。終了します`);
   if (timer) clearInterval(timer);
   clearInterval(coverTimer);
+  clearInterval(notifyTimer);
   try {
     await server.close();
   } finally {
