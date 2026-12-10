@@ -1,0 +1,97 @@
+/*
+ * 自作サービスの共通の配色 (platform-kit の theme/theme.css)
+ *
+ * 各アプリは、自分のテーマ色を --seed に 1 行書くだけにする:
+ *     :root { --seed: #AD3D2B; }
+ * 地・面・線・字は、テーマ色の色相のまま、役割ごとに決めた明るさと鮮やかさで作る。
+ * 2026-12-10 に決めた決まり (色味は「ふつう」、地の色相はどのアプリも回さない)。値は当時の
+ * 6 アプリの色の真ん中を土台にした。見比べたページ: https://claude.ai/artifact/8zy7epPVxnur3YZiyfVFZQ
+ *
+ * - テーマ色 (--ac) は、明るい表示ではそのまま、暗い表示では明るさを +0.10 する
+ * - 暗い表示しかなかったアプリは、暗い表示の色から 0.10 引いた色を --seed に書く
+ *     :root { --seed: oklch(from #7c3aed calc(l - 0.1) c h); }
+ * - 明るい / 暗いは OS の設定に従う。アプリの中で切り替えるなら、<html data-theme="light"> か
+ *   <html data-theme="dark"> を付ける
+ * - 状態の色 (成功・人の手が要る・失敗) は、意味をそろえるため全アプリで同じ色
+ * - どの規則も :where() で包んで詳細度を 0 にしてある。アプリが :root に同じ名前を書けば、
+ *   明るい表示でも暗い表示でもアプリの方が勝つ
+ *
+ * 写しを各アプリの画面を配る所に置いている (一覧は同じフォルダの CLAUDE.md)。
+ * 直す時は本体 (platform-kit の theme/theme.css) を直して、写しを全部上書きする。写しで直さない。
+ */
+
+:where(:root) {
+  color-scheme: light;
+
+  --bg: oklch(from var(--seed) 0.97 0.0065 h);      /* ページの地 */
+  --sf: oklch(from var(--seed) 0.995 0.003 h);      /* カード・入力欄の面 */
+  --sf2: oklch(from var(--seed) 0.95 0.009 h);      /* 帯・つまみの溝・2 段目の面 */
+  --ln: oklch(from var(--seed) 0.905 0.013 h);      /* 枠と区切りの線 */
+  --ink3: oklch(from var(--seed) 0.64 0.021 h);     /* 薄い字 (入力欄の見本・補足) */
+  --ink2: oklch(from var(--seed) 0.53 0.029 h);     /* 中の字 (説明) */
+  --ink: oklch(from var(--seed) 0.25 0.026 h);      /* 字 (本文と見出し) */
+
+  --ac: var(--seed);                                /* テーマ色 (ボタン・選択中の印の塗り) */
+  /* テーマ色の上に乗る字。テーマ色の明るさが 0.63 より低ければ白、高ければ黒に近いテーマ色。
+     暗い表示では --ac が入れ替わるので、ここだけ書けば両方に効く */
+  --on: oklch(from var(--ac) clamp(0.2, (0.63 - l) * 1000, 1) clamp(0, (l - 0.63) * 1000, 0.03) h);
+  --act: oklch(from var(--seed) 0.5 min(c, 0.16) h);    /* テーマ色を字に使う時 (リンク・選択中の字) */
+  --acs: oklch(from var(--seed) 0.935 min(c, 0.032) h); /* テーマ色の淡い面 (選択中の行・印の下地) */
+
+  --ok: oklch(0.52 0.11 152);         /* 成功 */
+  --need: oklch(0.52 0.11 300);       /* 人の手が要る */
+  --bad: oklch(0.52 0.11 27);         /* 失敗 */
+  --ok-soft: oklch(0.935 0.032 152);  /* 状態の色の淡い面 (淡い面と同じ明るさと鮮やかさ) */
+  --need-soft: oklch(0.935 0.032 300);
+  --bad-soft: oklch(0.935 0.032 27);
+}
+
+/* 暗い表示。アプリが data-theme="dark" を付けた時と、OS が暗い表示の時 (data-theme="light" が無ければ) の
+   2 か所に同じ中身を書く。中身がずれていないことは platform-kit のテストで確かめている */
+:where(:root[data-theme="dark"]) {
+  color-scheme: dark;
+
+  --bg: oklch(from var(--seed) 0.185 0.01 h);
+  --sf: oklch(from var(--seed) 0.22 0.0155 h);
+  --sf2: oklch(from var(--seed) 0.25 0.0235 h);
+  --ln: oklch(from var(--seed) 0.31 0.019 h);
+  --ink3: oklch(from var(--seed) 0.54 0.0245 h);
+  --ink2: oklch(from var(--seed) 0.71 0.03 h);
+  --ink: oklch(from var(--seed) 0.93 0.013 h);
+
+  --ac: oklch(from var(--seed) min(l + 0.1, 0.95) c h);
+  --act: oklch(from var(--seed) 0.68 min(c, 0.14) h);
+  --acs: oklch(from var(--seed) 0.29 min(c, 0.04) h);
+
+  --ok: oklch(0.74 0.1 152);
+  --need: oklch(0.74 0.1 300);
+  --bad: oklch(0.74 0.1 27);
+  --ok-soft: oklch(0.29 0.04 152);
+  --need-soft: oklch(0.29 0.04 300);
+  --bad-soft: oklch(0.29 0.04 27);
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(:root:not([data-theme="light"])) {
+    color-scheme: dark;
+
+    --bg: oklch(from var(--seed) 0.185 0.01 h);
+    --sf: oklch(from var(--seed) 0.22 0.0155 h);
+    --sf2: oklch(from var(--seed) 0.25 0.0235 h);
+    --ln: oklch(from var(--seed) 0.31 0.019 h);
+    --ink3: oklch(from var(--seed) 0.54 0.0245 h);
+    --ink2: oklch(from var(--seed) 0.71 0.03 h);
+    --ink: oklch(from var(--seed) 0.93 0.013 h);
+
+    --ac: oklch(from var(--seed) min(l + 0.1, 0.95) c h);
+    --act: oklch(from var(--seed) 0.68 min(c, 0.14) h);
+    --acs: oklch(from var(--seed) 0.29 min(c, 0.04) h);
+
+    --ok: oklch(0.74 0.1 152);
+    --need: oklch(0.74 0.1 300);
+    --bad: oklch(0.74 0.1 27);
+    --ok-soft: oklch(0.29 0.04 152);
+    --need-soft: oklch(0.29 0.04 300);
+    --bad-soft: oklch(0.29 0.04 27);
+  }
+}

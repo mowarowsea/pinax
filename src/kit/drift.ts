@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * 写しが本物とずれていないかを調べる。写しは 2 種類ある。
+ * 写しが本物とずれていないかを調べる。写しは 3 種類ある。
  *
  * - 共通部品の写し (`src/kit`) … platform-kit の本体と比べる (checkKitCopy)
  * - よそのサービスの API の約束の写し (`src/peers/<名前>.ts`) … 提供する側のリポジトリにある
  *   本物 (`src/contract/<名前>.ts`) と比べる (checkPeerCopy)
+ * - 共通の配色の写し (画面を配る所の `theme.css`) … platform-kit の `theme/theme.css` と比べる
+ *   (checkThemeCopy)
  *
  * 各システムのテストから呼び、**ずれていたらテストを落とす** (呼び方は同じフォルダの CLAUDE.md)。
  * 写しを直したまま本物へ戻し忘れても、本物を直したまま他のシステムへのプルを忘れても、
@@ -180,6 +182,50 @@ export function findPeerRepo(copyFile: string, repo: string): string | null {
     if (fs.existsSync(path.join(candidate, 'package.json'))) return candidate;
     if (path.dirname(dir) === dir) return null;
   }
+}
+
+// ---- 共通の配色 (theme.css) の写し --------------------------------------------------
+
+/** 共通の配色の本体の、platform-kit のフォルダの中での場所 */
+export const THEME_FILE = 'theme/theme.css';
+
+export interface ThemeCheck {
+  /** 比べた本体。platform-kit が見つからなかった時は null で、何も比べていない */
+  themeFile: string | null;
+  /** ずれの説明 (テストの失敗メッセージにそのまま使える)。ずれていなければ null */
+  problem: string | null;
+}
+
+/**
+ * 共通の配色 (theme.css) の写しを、platform-kit の本体 (`theme/theme.css`) と比べる。
+ * 写しは画面を配る所 (pinax なら `public/theme.css`) に置くので、`src/kit` とは別に比べる。
+ *
+ * @param copyFile 写しのファイル
+ * @param kitDir 本体の src。省けば写しの場所から findKitSource で探す
+ */
+export function checkThemeCopy(
+  copyFile: string,
+  kitDir: string | null = findKitSource(path.dirname(path.resolve(copyFile))),
+): ThemeCheck {
+  if (!kitDir) return { themeFile: null, problem: null };
+  const copy = path.resolve(copyFile);
+  const real = path.join(path.dirname(path.resolve(kitDir)), THEME_FILE);
+  if (fs.existsSync(copy) && fs.existsSync(real) && sameText(real, copy)) return { themeFile: real, problem: null };
+  return {
+    themeFile: real,
+    problem: [
+      !fs.existsSync(real)
+        ? '共通の配色の本体が見つかりません。'
+        : fs.existsSync(copy)
+          ? '共通の配色 (theme.css) の写しが、platform-kit の本体とずれています。'
+          : '共通の配色 (theme.css) の写しがありません。',
+      `  写し: ${copy}`,
+      `  本体: ${real}`,
+      'この写しを直したのなら、同じ変更を本体に入れて、写しを持つ全システムへ上書きしてください。',
+      '本体の方が新しいなら、本体の中身でこの写しを上書きしてください。',
+      '写しを持つシステムの一覧は、本体の theme/CLAUDE.md にあります。',
+    ].join('\n'),
+  };
 }
 
 function explain(drift: KitDrift, copyDir: string, kitDir: string): string | null {

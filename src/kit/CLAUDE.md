@@ -22,7 +22,7 @@ worktree やクラウドのセッションでもそのまま動くようにす�
 |---|---|---|
 | `hub.ts` | LocalLauncher のハブへの窓口 (通知の中継と名簿)。ハブは全システムの土台なので、ここに置く | pinax, PowerDowner |
 | `http.ts` | よそのサービスに JSON で聞く下回り (時間切れ・トークン・失敗の言い方) | pinax, PowerDowner, DryEyes (API の約束の窓口から) |
-| `drift.ts` | 写しが本物とずれていないかの検査 (このフォルダの写しと、API の約束の写し) | 全システムのテスト |
+| `drift.ts` | 写しが本物とずれていないかの検査 (このフォルダの写し、API の約束の写し、共通の配色の写し) | 全システムのテスト |
 
 ## ここを直したら (どのシステムで直しても同じ)
 
@@ -93,3 +93,9 @@ API の約束 (要求と応答の形・一度に送れる数などの型) と、
   本体の `src` の外 (`test/`) に置く
 - **写しを持つシステムを増やす時は、** 上の表に足し、そのシステムのテストにずれの検査を足す
   (node:test なら pinax の `src/kit.test.ts`、vitest なら DryEyes の `backend/src/__tests__/kit.test.ts` を写す)
+
+## 共通の配色 (theme.css)
+
+色の決まりは、platform-kit の `theme/theme.css` が本体。各システムの画面を配る所に写しがあり、
+`drift.ts` の `checkThemeCopy` でずれを見張る。写しを持つシステムの表と直し方は、本体の
+`theme/CLAUDE.md` (`src` の外なので、このフォルダの写しには入っていない)。
