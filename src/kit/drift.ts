@@ -189,6 +189,12 @@ export function findPeerRepo(copyFile: string, repo: string): string | null {
 /** 共通の配色の本体の、platform-kit のフォルダの中での場所 */
 export const THEME_FILE = 'theme/theme.css';
 
+/**
+ * theme.css が読み込む字のファイル。写しにも theme.css の隣の fonts/ に同じ物を置く
+ * (url(fonts/...) は theme.css からの相対で引かれるため)。ライセンスの文書は本体にだけ置く
+ */
+export const THEME_FONTS = ['dm-sans-latin-wght.woff2', 'jetbrains-mono-latin-wght.woff2'];
+
 export interface ThemeCheck {
   /** 比べた本体。platform-kit が見つからなかった時は null で、何も比べていない */
   themeFile: string | null;
@@ -197,10 +203,10 @@ export interface ThemeCheck {
 }
 
 /**
- * 共通の配色 (theme.css) の写しを、platform-kit の本体 (`theme/theme.css`) と比べる。
- * 写しは画面を配る所 (pinax なら `public/theme.css`) に置くので、`src/kit` とは別に比べる。
+ * 共通の配色 (theme.css と、その隣の fonts/ の字) の写しを、platform-kit の本体と比べる。
+ * 写しは画面を配る所 (pinax なら `public/theme.css` と `public/fonts/`) に置くので、`src/kit` とは別に比べる。
  *
- * @param copyFile 写しのファイル
+ * @param copyFile 写しの theme.css
  * @param kitDir 本体の src。省けば写しの場所から findKitSource で探す
  */
 export function checkThemeCopy(
@@ -210,17 +216,27 @@ export function checkThemeCopy(
   if (!kitDir) return { themeFile: null, problem: null };
   const copy = path.resolve(copyFile);
   const real = path.join(path.dirname(path.resolve(kitDir)), THEME_FILE);
-  if (fs.existsSync(copy) && fs.existsSync(real) && sameText(real, copy)) return { themeFile: real, problem: null };
+  const where = [`  写し: ${copy}`, `  本体: ${real}`];
+  let head: string | null = null;
+  if (!fs.existsSync(real)) head = '共通の配色の本体が見つかりません。';
+  else if (!fs.existsSync(copy)) head = '共通の配色 (theme.css) の写しがありません。';
+  else if (!sameText(real, copy)) head = '共通の配色 (theme.css) の写しが、platform-kit の本体とずれています。';
+  else {
+    // 字は中身をそのまま比べる (改行コードの話は無いので、バイト列で見る)
+    const bad = THEME_FONTS.filter((f) => {
+      const a = path.join(path.dirname(real), 'fonts', f);
+      const b = path.join(path.dirname(copy), 'fonts', f);
+      return !fs.existsSync(b) || !fs.readFileSync(a).equals(fs.readFileSync(b));
+    });
+    if (bad.length === 0) return { themeFile: real, problem: null };
+    head = `共通の配色の字 (fonts/) の写しが無いか、本体とずれています: ${bad.join(', ')}`;
+    where.splice(0, 2, `  写し: ${path.join(path.dirname(copy), 'fonts')}`, `  本体: ${path.join(path.dirname(real), 'fonts')}`);
+  }
   return {
     themeFile: real,
     problem: [
-      !fs.existsSync(real)
-        ? '共通の配色の本体が見つかりません。'
-        : fs.existsSync(copy)
-          ? '共通の配色 (theme.css) の写しが、platform-kit の本体とずれています。'
-          : '共通の配色 (theme.css) の写しがありません。',
-      `  写し: ${copy}`,
-      `  本体: ${real}`,
+      head,
+      ...where,
       'この写しを直したのなら、同じ変更を本体に入れて、写しを持つ全システムへ上書きしてください。',
       '本体の方が新しいなら、本体の中身でこの写しを上書きしてください。',
       '写しを持つシステムの一覧は、本体の theme/CLAUDE.md にあります。',

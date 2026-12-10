@@ -16,6 +16,10 @@
  * - どの規則も :where() で包んで詳細度を 0 にしてある。アプリが :root に同じ名前を書けば、
  *   明るい表示でも暗い表示でもアプリの方が勝つ
  *
+ * 字・字の大きさ・角の丸みもここで決める (2026-12-10。見比べたページ:
+ * https://claude.ai/artifact/5aDZvrKVquR2D22Xs1ne9A)。末尾の :where(html) の規則を見る。
+ * 英数字の字 (DM Sans・JetBrains Mono) は fonts/ にあり、写しにも theme.css の隣に fonts/ ごと置く。
+ *
  * 写しを各アプリの画面を配る所に置いている (一覧は同じフォルダの CLAUDE.md)。
  * 直す時は本体 (platform-kit の theme/theme.css) を直して、写しを全部上書きする。写しで直さない。
  */
@@ -94,4 +98,43 @@
     --need-soft: oklch(0.29 0.04 300);
     --bad-soft: oklch(0.29 0.04 27);
   }
+}
+
+/* ---- 字・字の大きさ・角の丸み ----
+ * 本文: 英数字だけ DM Sans (どの端末でも同じ形)、日本語は OS の字 (Windows は游ゴシック UI、
+ *   iPhone はヒラギノ、Android は Noto)。DM Sans は unicode-range で英数字にしか使わせない
+ * 等幅: JetBrains Mono (URL・プロンプト・数字の桁をそろえたい所)
+ * ロゴ・アプリ名の字はアプリごとに持つ (色相と同じく、アプリの顔として残す)
+ * 字の大きさは 4 段だけ: いちばん小さい字 (札・件数) / 補足 / 本文 / 見出し
+ * 角の丸みは 3 段だけ: 小部品 (札・印) / ボタン・入力欄 / カード・面。丸い札は 999px のまま
+ * 字のファイルは OFL ライセンス (fonts/LICENSE-*.txt)。npm の @fontsource-variable 5.3.1 の latin を取り出した */
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url(fonts/dm-sans-latin-wght.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url(fonts/jetbrains-mono-latin-wght.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:where(html) {
+  --font: 'DM Sans', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, 'Hiragino Sans', 'Yu Gothic UI', monospace;
+
+  --fs-xs: 11px;  /* いちばん小さい字 (札・件数・時刻) */
+  --fs-s: 12px;   /* 補足 (説明・メタ情報・小さいボタン) */
+  --fs: 14px;     /* 本文 */
+  --fs-l: 16px;   /* 見出し (カードの題・節の名前) */
+
+  --r-sm: 6px;    /* 小部品 (札・印・サムネイル) */
+  --r-md: 8px;    /* ボタン・入力欄 */
+  --r-lg: 12px;   /* カード・パネル・ダイアログ */
 }
